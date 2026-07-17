@@ -16,7 +16,7 @@ npm run dev
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/health` | Health check |
-| GET | `/api/tasks` | List tasks (query: status, priority, limit, offset) |
+| GET | `/api/tasks` | List tasks (query: status, priority, created_after, created_before, limit, offset) |
 | GET | `/api/tasks/:id` | Get task by ID |
 | POST | `/api/tasks` | Create task |
 | PATCH | `/api/tasks/:id` | Update task |

@@ -12,26 +12,51 @@ const TaskSchema = z.object({
   due_date: z.string().datetime().optional(),
 });
 
-router.get('/', (req, res) => {
-  const db = getDb();
-  const { status, priority, limit = 50, offset = 0 } = req.query;
-  let query = 'SELECT * FROM tasks WHERE 1=1';
+function buildTaskFilters(query) {
+  const { status, priority, created_after, created_before } = query;
+  let where = ' WHERE 1=1';
   const params = [];
 
   if (status) {
-    query += ' AND status = ?';
+    where += ' AND status = ?';
     params.push(status);
   }
   if (priority) {
-    query += ' AND priority = ?';
+    where += ' AND priority = ?';
     params.push(priority);
   }
+  if (created_after) {
+    where += ' AND created_at >= ?';
+    params.push(created_after);
+  }
+  if (created_before) {
+    where += ' AND created_at <= ?';
+    params.push(created_before);
+  }
 
-  query += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-  params.push(Number(limit), Number(offset));
+  return { where, params };
+}
 
-  const tasks = db.prepare(query).all(...params);
-  res.json({ tasks, total: tasks.length });
+router.get('/', (req, res) => {
+  const db = getDb();
+  const limit = Number(req.query.limit) || 50;
+  const offset = Number(req.query.offset) || 0;
+  const { where, params } = buildTaskFilters(req.query);
+
+  const total = db.prepare(`SELECT COUNT(*) as count FROM tasks${where}`).get(...params).count;
+  const tasks = db
+    .prepare(`SELECT * FROM tasks${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    .all(...params, limit, offset);
+
+  res.json({
+    tasks,
+    pagination: {
+      total,
+      limit,
+      offset,
+      hasMore: offset + tasks.length < total,
+    },
+  });
 });
 
 router.get('/:id', (req, res) => {
@@ -57,6 +82,8 @@ router.post('/', (req, res) => {
   res.status(201).json(task);
 });
 
+let updateTask;
+
 router.patch('/:id', (req, res) => {
   const db = getDb();
   const existing = db.prepare('SELECT * FROM tasks WHERE id = ?').get(req.params.id);
@@ -68,12 +95,16 @@ router.patch('/:id', (req, res) => {
     return res.status(400).json({ error: result.error.issues });
   }
 
-  const { title, description, status, priority, due_date } = result.data;
-  db.prepare(
-    'UPDATE tasks SET title=?, description=?, status=?, priority=?, due_date=?, updated_at=CURRENT_TIMESTAMP WHERE id=?'
-  ).run(title, description, status, priority, due_date, req.params.id);
+  if (!updateTask) {
+    updateTask = db.transaction((id, fields) => {
+      db.prepare(
+        'UPDATE tasks SET title=?, description=?, status=?, priority=?, due_date=?, updated_at=CURRENT_TIMESTAMP WHERE id=?'
+      ).run(fields.title, fields.description, fields.status, fields.priority, fields.due_date, id);
+      return db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+    });
+  }
 
-  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(req.params.id);
+  const task = updateTask(req.params.id, result.data);
   res.json(task);
 });
 

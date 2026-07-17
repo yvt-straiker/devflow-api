@@ -27,9 +27,38 @@ describe('POST /api/tasks', () => {
 });
 
 describe('GET /api/tasks', () => {
-  it('should list tasks', async () => {
+  it('should list tasks with pagination metadata', async () => {
     const res = await request(app).get('/api/tasks');
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.tasks)).toBe(true);
+    expect(res.body.pagination).toMatchObject({
+      total: expect.any(Number),
+      limit: 50,
+      offset: 0,
+      hasMore: expect.any(Boolean),
+    });
+  });
+
+  it('should filter tasks by date range', async () => {
+    await request(app).post('/api/tasks').send({ title: 'Dated task' });
+
+    const res = await request(app).get('/api/tasks?created_after=2020-01-01&created_before=2099-12-31');
+    expect(res.status).toBe(200);
+    expect(res.body.tasks.length).toBeGreaterThan(0);
+  });
+});
+
+describe('PATCH /api/tasks/:id', () => {
+  it('should return updated task state', async () => {
+    const created = await request(app)
+      .post('/api/tasks')
+      .send({ title: 'Patch me', status: 'todo' });
+    expect(created.status).toBe(201);
+
+    const updated = await request(app)
+      .patch(`/api/tasks/${created.body.id}`)
+      .send({ status: 'done' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.status).toBe('done');
   });
 });
