@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const taskRoutes = require('./routes/tasks');
 const { initDb } = require('./db/connection');
+const { createErrorReporter } = require('./middleware/errorReporter');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -19,6 +20,8 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/tasks', taskRoutes);
+
+app.use(createErrorReporter());
 
 app.use((err, req, res, next) => {
   console.error(err.stack);
